@@ -1,240 +1,71 @@
-#include "PBBMesh.h"
+#pragma once
+#include <G3D/Vector3.h>
+#include <G3D/CoordinateFrame.h>
+#include "util/NormalId.h"
+#include "util/Extents.h"
+#include "util/Debug.h"
 
-#include "BrickMesh.h"
-#include "QuadVolume.h"
-#include "ViewBase.h"
-
-#include <G3D/Vector2int16.h>
-#include <G3D/Vector3int16.h>
-#include <G3D/g3dmath.h>
-#include <algorithm>
-
-
-class Face
+namespace RBX
 {
-private:
-	G3D::Vector2 perturbation; 
-	bool bulge[2];             
-
-public:
-	Face();
-
-	void operator()(
-		G3D::Vector3& vertex,
-		G3D::Vector3& normal,
-		G3D::Vector2& tex,
-		const G3D::Vector3& radius,
-		const G3D::Vector2int16& ivertex
-	)
+	class Face
 	{
-		for (int i = 0; i < 2; ++i) {
-			if (bulge[i]) {
-				normal[i] = vertex[i] * perturbation[i] / radius[i];
-			}
-			else {
-				normal[i] = perturbation[i];
-			}
+	private:
+		G3D::Vector3 c0;
+		G3D::Vector3 c1;
+		G3D::Vector3 c2;
+		G3D::Vector3 c3;
+
+	public:
+		Face()
+			: c0(), c1(), c2(), c3()
+		{
 		}
-	}
-};
-
-DECOMP_SIZE_ASSERT(Face, 0xc)
-
-// SIZE 0xc
-class TopBottom : public Face
-{
-public:
-	void operator()(
-		G3D::Vector3& vertex,
-		G3D::Vector3& normal,
-		G3D::Vector2& tex,
-		const G3D::Vector3& radius,
-		const G3D::Vector2int16& ivertex
-	)
-	{
-		if (vertex.x > 0) {
-			vertex.x -= RBX::View::BrickMesh::widthInset;
+		Face(const G3D::Vector3& c0, const G3D::Vector3& c1, const G3D::Vector3& c2, const G3D::Vector3& c3)
+			: c0(c0), c1(c1), c2(c2), c3(c3)
+		{
 		}
-		else {
-			vertex.x += RBX::View::BrickMesh::widthInset;
+	private:
+		G3D::Vector3 getAxis(int i) const
+		{
+			RBXASSERT((i == 0) || (i==1));
+			return i == 0 ? getU() : getV();
 		}
-		if (vertex.y > 0) {
-			vertex.y -= RBX::View::BrickMesh::widthInset;
+		void minMax(const G3D::Vector3& point, const G3D::Vector3& normal, float& min, float& max) const;
+		Face operator*(const G3D::Vector3&) const;
+		Face operator*(float) const;
+	public:
+		void snapToGrid(float grid);
+		const G3D::Vector3& operator[](int i) const;
+		G3D::Vector3& operator[](int i);
+		G3D::Vector3 getU() const
+		{
+			return (c1 - c0).direction();
 		}
-		else {
-			vertex.y += RBX::View::BrickMesh::widthInset;
+		G3D::Vector3 getV() const
+		{
+			return (c3 - c0).direction();
 		}
-		Face::operator()(vertex, normal, tex, radius, ivertex);
-	}
-};
-
-DECOMP_SIZE_ASSERT(TopBottom, 0xc)
-
-// SIZE 0xc
-class Side : public Face
-{
-public:
-	void operator()(
-		G3D::Vector3& vertex,
-		G3D::Vector3& normal,
-		G3D::Vector2& tex,
-		const G3D::Vector3& radius,
-		const G3D::Vector2int16& ivertex
-	)
-	{
-		if (vertex.x > 0) {
-			vertex.x -= RBX::View::BrickMesh::widthInset;
+		G3D::Vector3 getNormal() const;
+		G3D::Vector2 size() const
+		{
+			return G3D::Vector2((c1 - c0).magnitude(), (c3 - c0).magnitude());
 		}
-		else {
-			vertex.x += RBX::View::BrickMesh::widthInset;
+		G3D::Vector3 center() const
+		{
+			return (c2 + c0) * 0.5f;
 		}
-		vertex.z -= RBX::View::BrickMesh::widthInset;
-		Face::operator()(vertex, normal, tex, radius, ivertex);
-	}
-};
+		Face toWorldSpace(const G3D::CoordinateFrame& objectCoord) const;
+		Face toObjectSpace(const G3D::CoordinateFrame& objectCoord) const;
+		Face projectOverlapOnMe(const Face& other) const;
+		bool fuzzyContainsInExtrusion(const G3D::Vector3& point, float tolerance) const;
 
-DECOMP_SIZE_ASSERT(Side, 0xc)
-
-// SIZE 0x28
-class PBBBuilder : public RBX::View::LevelBuilder
-{
-private:
-	G3D::Vector3int16 strips; // 0x20
-
-public:
-	PBBBuilder(
-		G3D::ReferenceCountedPointer<RBX::Render::Mesh::Level>& level,
-		G3D::Vector3 size,
-		RBX::View::RenderSurfaceTypes surfaceTypes
-	);
-
-protected:
-	virtual void buildTop(Purpose purpose);    
-	virtual void buildBottom(Purpose purpose); 
-	virtual void buildLeft(Purpose purpose);  
-	virtual void buildRight(Purpose purpose);  
-	virtual void buildFront(Purpose purpose);  
-	virtual void buildBack(Purpose purpose);   
-};
-
-DECOMP_SIZE_ASSERT(PBBBuilder, 0x28)
-
-
-PBBBuilder::PBBBuilder(
-	G3D::ReferenceCountedPointer<RBX::Render::Mesh::Level>& level,
-	G3D::Vector3 size,
-	RBX::View::RenderSurfaceTypes surfaceTypes
-)
-	: RBX::View::LevelBuilder(level, size, surfaceTypes), strips(0, 0, 0)
-{
-	strips.x = std::max(1, (int) (size.x / 6.0));
-	strips.y = std::max(1, (int) (size.y / 6.0));
-	strips.z = std::max(1, (int) (size.z / 6.0));
-
-	strips.x = std::min(4, (int) strips.x);
-	strips.y = std::min(4, (int) strips.y);
-	strips.z = std::min(4, (int) strips.z);
+	public:
+		static Face fromExtentsSide(const Extents& e, NormalId faceId);
+		static bool cornersAligned(const Face& f0, const Face& f1, float tolerance);
+		static bool hasOverlap(const Face& f0, const Face& f1, float byAtLeast);
+		static bool overlapWithinPlanes(const Face& f0, const Face& f1, float tolerance);
+	};
 }
 
-
-Face::Face()
-{
-	perturbation.x =
-		G3D::uniformRandom(-RBX::View::BrickMesh::normalPerturbation, RBX::View::BrickMesh::normalPerturbation);
-	perturbation.y =
-		G3D::uniformRandom(-RBX::View::BrickMesh::normalPerturbation, RBX::View::BrickMesh::normalPerturbation);
-	bulge[0] = G3D::uniformRandom() > 0.5f;
-	bulge[1] = G3D::uniformRandom() > 0.5f;
-}
-
-void PBBBuilder::buildTop(Purpose purpose)
-{
-	buildFace<RBX::NORM_Y>(TopBottom(), 1, 1, purpose);
-}
-
-
-void PBBBuilder::buildBottom(Purpose purpose)
-{
-	buildFace<RBX::NORM_Y_NEG>(TopBottom(), 1, 1, purpose);
-}
-
-
-void PBBBuilder::buildLeft(Purpose purpose)
-{
-	buildFace<RBX::NORM_X_NEG>(Side(), 1, 1, purpose);
-}
-
-
-void PBBBuilder::buildRight(Purpose purpose)
-{
-	buildFace<RBX::NORM_X>(Side(), 1, 1, purpose);
-}
-
-
-void PBBBuilder::buildFront(Purpose purpose)
-{
-	buildFace<RBX::NORM_Z_NEG>(Side(), 1, 1, purpose);
-}
-
-
-void PBBBuilder::buildBack(Purpose purpose)
-{
-	buildFace<RBX::NORM_Z>(Side(), 1, 1, purpose);
-}
-
-namespace RBX {
-namespace View {
-
-
-PBBMesh::PBBMesh(const G3D::Vector3& size, NormalId decalFace)
-{
-	Render::Mesh::LevelRef level = new Render::Mesh::Level(G3D::RenderDevice::QUADS);
-
-	levels.append(level);
-
-	PBBBuilder builder(level, size, RenderSurfaceTypes());
-
-	builder.buildFace(decalFace, LevelBuilder::Decal);
-}
-
-
-PBBMesh::PBBMesh(const G3D::Vector3& size, NormalId textureFace, const G3D::Vector2& studsPerTile)
-{
-	Render::Mesh::LevelRef level = new Render::Mesh::Level(G3D::RenderDevice::QUADS);
-
-	levels.append(level);
-
-	PBBBuilder builder(level, size, RenderSurfaceTypes());
-
-	builder.textureScale = mapToUvw_Legacy(size, textureFace).xy() * 2.0 / studsPerTile;
-
-	builder.buildFace(textureFace, LevelBuilder::Decal);
-}
-
-
-PBBMesh::PBBMesh(const G3D::Vector3& size, RenderSurfaceTypes surfaceTypes)
-{
-	{
-		Render::Mesh::LevelRef level = new Render::Mesh::Level(G3D::RenderDevice::QUADS);
-		levels.append(level);
-		PBBBuilder builder(level, size, surfaceTypes);
-		builder.build(LevelBuilder::Surface);
-	}
-
-	if (ViewBase::getShadowsEnabled()) {
-		Render::Mesh::LevelRef tempShadowLevel = new Render::Mesh::Level(G3D::RenderDevice::TRIANGLES);
-		PBBBuilder builder(tempShadowLevel, size, surfaceTypes);
-		builder.build(LevelBuilder::Shadow);
-		computeShadowSurface(tempShadowLevel);
-	}
-}
-
-template void MeshFactory<PBBMesh, 4>::flushCache();
-
-template PBBMesh* MeshFactory<PBBMesh, 4>::create(const G3D::Vector3&, RenderSurfaceTypes);
-
-template PBBMesh* MeshFactory<PBBMesh, 4>::createDecal(const G3D::Vector3&, NormalId);
-
-template PBBMesh* MeshFactory<PBBMesh, 4>::createTexture(const G3D::Vector3&, NormalId, const G3D::Vector2&);
 
 
