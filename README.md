@@ -1,5 +1,5 @@
 # RBXGS2010
-A modification of a decompilation of RBXGS (Roblox Grid Service) version 0.3.634.0, currently focusing on specific critical components (v8kernel, v8world, etc.) for now, and will later expand out to other classes.
+A modification of a decompilation of RBXGS (Roblox Grid Service) version 0.3.634.0 to look like July 23, 2010
 
 You need to use Microsoft Visual Studio 2005 with [SP1 Update](https://web.archive.org/web/20200801000000id_/download.microsoft.com/download/6/3/c/63c69e5d-74c9-48ea-b905-30ac3831f288/VS80sp1-KB926601-X86-ENU.exe) for matching. (Visual C/C++(14.00.50727)[C++]) Additionally, since parts of the code use newer Windows API utilities only introduced in Windows Vista, a [newer version of the Windows SDK](https://web.archive.org/web/20210505032618/https://download.microsoft.com/download/4/2/6/42684501-9ec5-43dd-9dfe-c8c9dfa6a66f/6.1.6000.16384.10.WindowsSDK_Vista_Feb2007Update_rtm.DVD.Rel.iso) is required. 
 
